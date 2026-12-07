@@ -197,7 +197,16 @@ async function requireApiKeyOrSession(c: Context, next: Next) {
           // Bot keys (migration 059) are bound to the org they were made in and
           // ingest as their own bot developer. Decided by the key id alone,
           // never by anything in the request body.
-          const bot = typeof key.id === "string" ? await getBotKey(sql, key.id) : null;
+          // A failed lookup must not fall through to the session cookie below:
+          // the request would then run as the owner, the one thing a bot key
+          // must never do.
+          let bot: Awaited<ReturnType<typeof getBotKey>> = null;
+          try {
+            bot = typeof key.id === "string" ? await getBotKey(sql, key.id) : null;
+          } catch (err) {
+            console.error("[bot-keys] lookup failed:", (err as Error).message);
+            return c.json({ error: "Could not resolve API key" }, 503);
+          }
           if (bot) {
             if (!(await botOwnerIsMember(sql, bot))) {
               return c.json({ error: "This bot key's owner is no longer a member of its organization" }, 401);
@@ -253,6 +262,16 @@ for (const prefix of pluginAccessiblePrefixes) {
   app.use(`${prefix}/*`, requireApiKeyOrSession);
   app.use(prefix, requireApiKeyOrSession);
 }
+
+// A bot key carries its owner's user id, and AI chat conversations are keyed
+// on that id alone (across orgs). Bots don't get AI chat, so they can never
+// read, extend or delete their owner's conversations.
+async function rejectBotKeys(c: Context, next: Next) {
+  if (getRequestBot(c)) return c.json({ error: "Bot API keys cannot use AI chat" }, 403);
+  return next();
+}
+app.use("/api/ai/chat", rejectBotKeys);
+app.use("/api/ai/chat/*", rejectBotKeys);
 
 // All other API routes require a session (skip health, auth, events, public, and plugin-accessible routes)
 app.use("/api/*", async (c, next) => {

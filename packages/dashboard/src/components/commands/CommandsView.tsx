@@ -11,12 +11,19 @@ import { useBotScopeKey } from "@/hooks/useBotScopeKey";
 /** /dashboard/commands: Bash command timing across projects, or one project. */
 /** Remounts when the bot scope changes, so every chart refetches with or without bots. */
 export function CommandsView() {
-  return <CommandsViewContent key={useBotScopeKey()} />;
+  // Kept above the remount, so the selected project survives the toggle.
+  const [project, setProject] = useState<string | null>(null);
+  return <CommandsViewContent key={useBotScopeKey()} project={project} setProject={setProject} />;
 }
 
-function CommandsViewContent() {
+function CommandsViewContent({
+  project,
+  setProject,
+}: {
+  project: string | null;
+  setProject: (p: string | null) => void;
+}) {
   const { days } = useDateRange();
-  const [project, setProject] = useState<string | null>(null);
   const projects = useCommandsData<CommandProjectRow[]>("projects", { days });
 
   return (

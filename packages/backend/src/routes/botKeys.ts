@@ -9,7 +9,7 @@ import {
   computeBotDeveloperId,
   getBotSlugOwner,
   getOwnedBotDeveloperIds,
-  insertBotKey,
+  claimBotSlugAndInsert,
   listBotKeys,
 } from "../services/botKeys";
 import { getViewerDevIds } from "../services/visibility";
@@ -80,11 +80,15 @@ export function botKeysRoutes(sql: SQL) {
       slug,
       developerId: computeBotDeveloperId(orgId, slug),
     };
+    // Never leave a minted key behind without its bot row: it would ingest as its owner.
+    const revokeMinted = () => sql`DELETE FROM apikey WHERE id = ${created.id}`.catch(() => {});
     try {
-      await insertBotKey(sql, bot);
+      if ((await claimBotSlugAndInsert(sql, bot)) === "taken") {
+        await revokeMinted();
+        return c.json({ error: "Another member of this organization already has a bot with this name" }, 409);
+      }
     } catch (err) {
-      // Never leave a key behind that would ingest as its owner.
-      await sql`DELETE FROM apikey WHERE id = ${created.id}`.catch(() => {});
+      await revokeMinted();
       console.error("[bot-keys] insert failed:", (err as Error).message);
       return c.json({ error: "Failed to create bot key" }, 500);
     }
@@ -149,6 +153,15 @@ export function botsRoutes(sql: SQL) {
           WHERE s.developer_id = d.id AND s.started_at >= NOW() - make_interval(days => ${days})) AS tokens,
         (SELECT COALESCE(SUM(s.estimated_cost_usd), 0)::FLOAT FROM sessions s
           WHERE s.developer_id = d.id AND s.started_at >= NOW() - make_interval(days => ${days})) AS cost_usd,
+        -- What teammates of a sharing bot may see: private sessions are activity-only for them.
+        (SELECT COALESCE(SUM(s.total_input_tokens + s.total_output_tokens
+                             + s.total_cache_creation_tokens + s.total_cache_read_tokens), 0)::BIGINT
+          FROM sessions s
+          WHERE s.developer_id = d.id AND s.started_at >= NOW() - make_interval(days => ${days})
+            AND COALESCE(s.privacy_mode, '') <> 'private') AS shared_tokens,
+        (SELECT COALESCE(SUM(s.estimated_cost_usd), 0)::FLOAT FROM sessions s
+          WHERE s.developer_id = d.id AND s.started_at >= NOW() - make_interval(days => ${days})
+            AND COALESCE(s.privacy_mode, '') <> 'private') AS shared_cost_usd,
         (SELECT b.owner_user_id FROM bot_api_keys b WHERE b.developer_id = d.id ORDER BY b.created_at LIMIT 1) AS owner_user_id,
         (SELECT COUNT(*)::INT FROM bot_api_keys b JOIN apikey k ON k.id = b.key_id
           WHERE b.developer_id = d.id) AS live_keys
@@ -165,8 +178,9 @@ export function botsRoutes(sql: SQL) {
 
     const bots = rows.map((r) => {
       const mine = owned.has(r.id);
-      // Usage is the owner's business unless the bot shares its sessions.
-      const seesUsage = mine || r.share_details === true;
+      // Usage is the owner's business unless the bot shares its sessions, and
+      // then teammates only get its non-private sessions.
+      const shared = r.share_details === true;
       return {
         id: r.id,
         name: r.name,
@@ -182,8 +196,8 @@ export function botsRoutes(sql: SQL) {
         toolCalls: Number(r.tool_calls ?? 0),
         toolFailures: Number(r.tool_failures ?? 0),
         liveKeys: Number(r.live_keys ?? 0),
-        tokens: seesUsage ? Number(r.tokens ?? 0) : null,
-        costUsd: seesUsage ? Number(r.cost_usd ?? 0) : null,
+        tokens: mine ? Number(r.tokens ?? 0) : shared ? Number(r.shared_tokens ?? 0) : null,
+        costUsd: mine ? Number(r.cost_usd ?? 0) : shared ? Number(r.shared_cost_usd ?? 0) : null,
       };
     });
 

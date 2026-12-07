@@ -109,10 +109,26 @@ export async function getBotSlugOwner(sql: SQL, orgId: string, slug: string): Pr
   return (row as any)?.owner_user_id ?? null;
 }
 
-export async function insertBotKey(sql: SQL, bot: BotKeyContext): Promise<void> {
-  await sql`
-    INSERT INTO bot_api_keys (key_id, organization_id, owner_user_id, bot_name, bot_slug, developer_id)
-    VALUES (${bot.keyId}, ${bot.orgId}, ${bot.ownerUserId}, ${bot.name}, ${bot.slug}, ${bot.developerId})`;
+/**
+ * Record a bot key, claiming its slug for the owner atomically: a transaction
+ * advisory lock per (org, slug) serialises concurrent creates, so two members
+ * can never both own one bot. Returns "taken" when another member holds the
+ * name (the caller then revokes the key it minted). The same owner may add
+ * keys to their bot at any time (rotation); revoked rows stay.
+ */
+export async function claimBotSlugAndInsert(sql: SQL, bot: BotKeyContext): Promise<"ok" | "taken"> {
+  return await sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`bot-slug:${bot.orgId}:${bot.slug}`}, 0))`;
+    const [owner] = await tx`
+      SELECT owner_user_id FROM bot_api_keys
+      WHERE organization_id = ${bot.orgId} AND bot_slug = ${bot.slug}
+      ORDER BY created_at ASC LIMIT 1`;
+    if (owner && (owner as any).owner_user_id !== bot.ownerUserId) return "taken" as const;
+    await tx`
+      INSERT INTO bot_api_keys (key_id, organization_id, owner_user_id, bot_name, bot_slug, developer_id)
+      VALUES (${bot.keyId}, ${bot.orgId}, ${bot.ownerUserId}, ${bot.name}, ${bot.slug}, ${bot.developerId})`;
+    return "ok" as const;
+  });
 }
 
 /** Bot keys of one user in one org, joined to the better-auth key for display. */

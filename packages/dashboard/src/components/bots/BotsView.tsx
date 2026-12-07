@@ -57,20 +57,26 @@ export function BotsView() {
   const [overview, setOverview] = useState<BotsOverview | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      apiFetch(`/api/bots?days=${days}`).then((r) => (r.ok ? r.json() : null)),
-      apiFetch(`/api/bots/sessions?limit=25`).then((r) => (r.ok ? r.json() : [])),
-    ])
+    const json = (r: Response) => {
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    };
+    Promise.all([apiFetch(`/api/bots?days=${days}`).then(json), apiFetch(`/api/bots/sessions?limit=25`).then(json)])
       .then(([o, s]) => {
         if (cancelled) return;
-        setOverview(o as BotsOverview | null);
+        setOverview(o as BotsOverview);
         setSessions(Array.isArray(s) ? (s as Session[]) : []);
+        setError(false);
       })
-      .catch(() => {})
+      .catch(() => {
+        // Never show a failed request as "no bots".
+        if (!cancelled) setError(true);
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -139,6 +145,8 @@ export function BotsView() {
             <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading bots...
             </div>
+          ) : error ? (
+            <p className="py-4 text-sm text-destructive">Couldn't load bots. Try again in a moment.</p>
           ) : bots.length === 0 ? (
             <p className="py-4 text-sm text-muted-foreground">
               No bots yet. Create a bot key under Settings → API Keys and point an agent's DevScope plugin at it.
@@ -177,7 +185,13 @@ export function BotsView() {
           <CardTitle>Recent bot sessions</CardTitle>
         </CardHeader>
         <CardContent>
-          {sessions.length === 0 ? (
+          {loading ? (
+            <div className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading sessions...
+            </div>
+          ) : error ? (
+            <p className="py-2 text-sm text-destructive">Couldn't load bot sessions.</p>
+          ) : sessions.length === 0 ? (
             <p className="py-2 text-sm text-muted-foreground">No bot sessions yet.</p>
           ) : (
             <div className="space-y-2">

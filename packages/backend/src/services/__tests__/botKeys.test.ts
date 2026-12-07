@@ -6,7 +6,7 @@ mock.module("../../services/developerLink", () =>
   developerLinkStubs({ getAllDeveloperIdsForUser: mock(() => Promise.resolve(["human-1"])) }),
 );
 
-const { botSlug, computeBotDeveloperId, getOrgDeveloperIdsByKind, isBotDeveloperId } = await import("../botKeys");
+const { botSlug, claimBotSlugAndInsert, computeBotDeveloperId, getOrgDeveloperIdsByKind, isBotDeveloperId } = await import("../botKeys");
 const { getSelfDevIds, getViewerDevIds, getOwnOrgDevIds } = await import("../visibility");
 
 const BOT_ID = computeBotDeveloperId("org-1", "oppy");
@@ -74,5 +74,38 @@ describe("self vs viewer ids", () => {
     expect(await getSelfDevIds(sql, botRequest)).toEqual([BOT_ID]);
     expect(await getViewerDevIds(sql, botRequest)).toEqual([BOT_ID]);
     expect(await getOwnOrgDevIds(sql, botRequest)).toEqual([BOT_ID]);
+  });
+});
+
+describe("claiming a bot name", () => {
+  /** A transaction whose slug lookup returns `holder`; records whether it inserted and locked. */
+  function txSql(holder: string | null) {
+    const seen: string[] = [];
+    const tx = mock((strings: TemplateStringsArray) => {
+      const text = strings.join("?");
+      seen.push(text);
+      if (text.includes("SELECT owner_user_id")) return Promise.resolve(holder ? [{ owner_user_id: holder }] : []);
+      return Promise.resolve([]);
+    });
+    const sql = { begin: (fn: (t: unknown) => Promise<unknown>) => fn(tx) } as any;
+    return { sql, seen };
+  }
+
+  test("a free name is claimed under the per-(org, slug) lock", async () => {
+    const { sql, seen } = txSql(null);
+    expect(await claimBotSlugAndInsert(sql, BOT)).toBe("ok");
+    expect(seen[0]).toContain("pg_advisory_xact_lock");
+    expect(seen.some((q) => q.includes("INSERT INTO bot_api_keys"))).toBe(true);
+  });
+
+  test("the owner can add keys to their own bot (rotation)", async () => {
+    const { sql } = txSql("user-1");
+    expect(await claimBotSlugAndInsert(sql, BOT)).toBe("ok");
+  });
+
+  test("another member's bot name is refused without inserting", async () => {
+    const { sql, seen } = txSql("user-2");
+    expect(await claimBotSlugAndInsert(sql, BOT)).toBe("taken");
+    expect(seen.some((q) => q.includes("INSERT INTO bot_api_keys"))).toBe(false);
   });
 });

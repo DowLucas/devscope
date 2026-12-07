@@ -8,14 +8,12 @@ import { AlertRulesConfig } from "./AlertRulesConfig";
 import { ToolingHealthCard } from "./ToolingHealthCard";
 import { FrictionFeed } from "@/components/friction/FrictionFeed";
 import { BotScopeToggle } from "@/components/ui/bot-scope-toggle";
-import { useBotScopeKey } from "@/hooks/useBotScopeKey";
 
-/** Remounts when the bot scope changes, so every chart refetches with or without bots. */
+/**
+ * Failure charts refetch with the bot scope through useInsightsData; nothing
+ * remounts, so an alert-rule draft survives the toggle.
+ */
 export function FailuresView() {
-  return <FailuresViewContent key={useBotScopeKey()} />;
-}
-
-function FailuresViewContent() {
   const { days } = useDateRange();
   const failures = useInsightsData<ToolFailureRatePoint[]>("failures", undefined, days);
   const clusters = useInsightsData<FailureCluster[]>("failure-clusters", undefined, days);
