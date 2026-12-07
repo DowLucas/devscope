@@ -96,6 +96,11 @@ WebSocket message types: `event.new`, `session.update`, `developer.update`.
 | `/api/commands/summary?days=&scope=team\|me&group=signature\|program&project=&limit=` | GET | Bash commands by time the sessions waited on them, with p50/p95/max duration, failures, background/moved counts and the period before for comparison (see Command timing) |
 | `/api/commands/trend?days=&scope=&group=&project=&command=&bucket=day\|week` | GET | One command's (or all commands') runs, p50/p95 and time waited per day or week |
 | `/api/commands/projects?days=` | GET | Projects with command runs the caller may see, for the project filter |
+| `/api/bot-keys` | GET/POST | The caller's bot API keys in the active org; POST `{name}` mints one (key returned once). Session auth only, so a key can never mint a key |
+| `/api/bot-keys/:keyId` | DELETE | Revoke one of the caller's bot keys (deletes the better-auth key; the bot keeps its history) |
+| `/api/bots?days=` | GET | Bots dashboard: the org's bots with sessions, prompts, tool calls/failures, live key count; tokens and cost only for the caller's own bots or bots that share. Daily activity of all bots together |
+| `/api/bots/sessions?limit=&developerId=` | GET | Recent bot sessions, redacted per viewer like `/api/sessions` |
+| `/api/bots/:developerId/sharing` | PUT | `{share_details}`: owner shares a bot's sessions with the team |
 | `/api/health` | GET | Health check + WS client count |
 | `/ws` | WS | Real-time event stream |
 
@@ -248,6 +253,31 @@ How long the Bash commands Claude runs take, per project and over time (`command
   caller's own ids in the org (no `developerId` parameter).
 - **Backfill:** `scripts/command-runs-backfill.ts` (dry run by default, `--write`) runs stored Bash events
   through `recordCommandRun`; idempotent.
+
+## Bot API keys
+
+Keys for automated Claude Code sessions (agents, CI, scheduled `claude -p` runs), so automation never counts as
+the human who owns the key (migration 059, `services/botKeys.ts`, `routes/botKeys.ts`, dashboard `/dashboard/bots`).
+
+- **Bot-ness comes from the key, never the plugin.** `POST /api/bot-keys` mints a better-auth key and records its id
+  in `bot_api_keys` (a side table, not `apikey.metadata`, which the owner could rewrite through better-auth).
+  `requireApiKeyOrSession` looks the key up and sets `apiKeyBot`; the bot's org is the org the key was made in, and
+  the key stops working (401) if its owner leaves that org.
+- **Identity:** events from a bot key land on `bot:<orgId>:<slug>` (`developers.kind = 'bot'`, empty email), linked
+  through `organization_developer` and never through `user_developer_link`. A new key with the same bot name in the
+  same org continues the same bot (rotation); a name belongs to the member who created it first (409 for others).
+- **Self vs viewer ids** (`services/visibility.ts`): `getSelfDevIds` is who the caller is (a person's linked ids, or
+  the bot alone for a bot key) and scopes "my" views, hook endpoints and personal settings. `getViewerDevIds` adds
+  the bots a person owns, for visibility only, so an owner reads their bots' sessions in full.
+- **Metrics exclude bots by default.** `orgScopeMiddleware` puts people only in `orgDeveloperIds` unless the route is
+  mounted with `{ bots: "include" }` (sessions, developers, events/recent, topology, bots), the request sends
+  `include_bots=1` (the dashboard's "People only / Including bots" toggle on Metrics, Projects, Incidents and
+  Commands), or it is made with a bot key. `orgAllDeveloperIds` keeps everyone for single-session lookups. Jobs that
+  build team artifacts (AI insights, digests, coaching, workflow profiles, tooling health, pattern mining) use
+  `getOrgHumanDeveloperIds`; retention, session titles and tool topology include bots. There are no seats or billing;
+  `USER_LIMIT` counts `auth_user` rows, which bots never create.
+- **Plugin:** nothing to change. `DEVSCOPE_API_KEY` in the environment overrides the config file, so
+  `DEVSCOPE_API_KEY=<bot key> claude -p "..."` is enough.
 
 ## Server voice
 

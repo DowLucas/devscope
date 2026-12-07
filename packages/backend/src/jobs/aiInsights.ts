@@ -3,7 +3,8 @@ import { isAiAvailable } from "../ai/gemini";
 import { runInsightWorkflow } from "../ai/workflows/insightWorkflow";
 import { cleanupExpiredInsights } from "../db";
 import { broadcastToOrg } from "../ws/handler";
-import { getOrgDeveloperIds } from "../services/developerLink";
+// People only: bots (migration 059) never count in team metrics, digests or coaching.
+import { getOrgHumanDeveloperIds } from "../services/botKeys";
 
 const CHECK_INTERVAL_MS = 60_000; // Check every minute
 
@@ -41,7 +42,7 @@ export function startAiInsightGeneration(sql: SQL) {
 
         for (const org of orgs as any[]) {
           const orgId = org.id;
-          const devIds = await getOrgDeveloperIds(sql, orgId);
+          const devIds = await getOrgHumanDeveloperIds(sql, orgId);
           if (devIds.length === 0) continue;
 
           console.log(`[ai-insights] Running daily insight generation for org ${orgId}...`);

@@ -140,7 +140,7 @@ export async function getActiveAgents(sql: SQL) {
 export async function getActiveSessions(sql: SQL, developerIds?: string[]) {
   if (developerIds !== undefined) {
     return await sql`
-      SELECT s.*, d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details,
+      SELECT s.*, d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details,
         LEAST((SELECT MAX(e.created_at) FROM events e WHERE e.session_id = s.id), NOW()) as last_event_at,
       (SELECT COUNT(*)::INT FROM events e
        WHERE e.session_id = s.id AND e.event_type IN ('tool.complete', 'tool.fail')) as tool_calls,
@@ -152,7 +152,7 @@ export async function getActiveSessions(sql: SQL, developerIds?: string[]) {
       ORDER BY s.started_at DESC`;
   }
   return await sql`
-    SELECT s.*, d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details,
+    SELECT s.*, d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details,
       LEAST((SELECT MAX(e.created_at) FROM events e WHERE e.session_id = s.id), NOW()) as last_event_at,
       (SELECT COUNT(*)::INT FROM events e
        WHERE e.session_id = s.id AND e.event_type IN ('tool.complete', 'tool.fail')) as tool_calls,
@@ -184,7 +184,7 @@ export async function getRecentEvents(sql: SQL, limit: number = 50, developerIds
   if (developerIds !== undefined) {
     return await sql`
       SELECT e.*, s.developer_id, s.project_path, s.project_name, s.privacy_mode,
-             d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details
+             d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details
       FROM events e
       JOIN sessions s ON e.session_id = s.id
       JOIN developers d ON s.developer_id = d.id
@@ -194,7 +194,7 @@ export async function getRecentEvents(sql: SQL, limit: number = 50, developerIds
   }
   return await sql`
     SELECT e.*, s.developer_id, s.project_path, s.project_name, s.privacy_mode,
-           d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details
+           d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details
     FROM events e
     JOIN sessions s ON e.session_id = s.id
     JOIN developers d ON s.developer_id = d.id
@@ -209,7 +209,7 @@ export async function getSessionEvents(sql: SQL, sessionId: string) {
 
 export async function getStaleActiveSessions(sql: SQL, thresholdMinutes: number) {
   return await sql`
-    SELECT s.*, d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details
+    SELECT s.*, d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details
     FROM sessions s
     JOIN developers d ON s.developer_id = d.id
     WHERE s.status = 'active'
@@ -222,7 +222,7 @@ export async function getStaleActiveSessions(sql: SQL, thresholdMinutes: number)
 export async function getAllSessions(sql: SQL, limit: number = 50, developerIds?: string[]) {
   if (developerIds !== undefined) {
     return await sql`
-      SELECT s.*, d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details,
+      SELECT s.*, d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details,
         (SELECT COUNT(*)::INT FROM events WHERE session_id = s.id) as event_count,
         (SELECT COUNT(*)::INT FROM events
          WHERE session_id = s.id
@@ -235,7 +235,7 @@ export async function getAllSessions(sql: SQL, limit: number = 50, developerIds?
       LIMIT ${limit}`;
   }
   return await sql`
-    SELECT s.*, d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details,
+    SELECT s.*, d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details,
       (SELECT COUNT(*)::INT FROM events WHERE session_id = s.id) as event_count,
       (SELECT COUNT(*)::INT FROM events
        WHERE session_id = s.id
@@ -251,7 +251,7 @@ export async function getAllSessions(sql: SQL, limit: number = 50, developerIds?
 
 export async function getSessionDetail(sql: SQL, sessionId: string) {
   const [session] = await sql`
-    SELECT s.*, d.name as developer_name, d.email as developer_email, d.share_details as owner_share_details,
+    SELECT s.*, d.name as developer_name, d.email as developer_email, d.kind as developer_kind, d.share_details as owner_share_details,
       (SELECT COUNT(*)::INT FROM events WHERE session_id = s.id) as event_count
     FROM sessions s
     JOIN developers d ON s.developer_id = d.id
@@ -2248,7 +2248,11 @@ export async function getSessionAudience(sql: SQL, developerId: string, sessionI
     SELECT d.share_details,
       (SELECT privacy_mode FROM sessions WHERE id = ${sessionId}) AS privacy_mode,
       COALESCE(
-        (SELECT array_agg(auth_user_id) FROM user_developer_link WHERE developer_id = d.id),
+        (SELECT array_agg(DISTINCT owner) FROM (
+          SELECT auth_user_id AS owner FROM user_developer_link WHERE developer_id = d.id
+          -- A bot's owner gets its live updates in full (migration 059).
+          UNION SELECT owner_user_id FROM bot_api_keys WHERE developer_id = d.id
+        ) owners),
         '{}'
       ) AS owner_user_ids
     FROM developers d

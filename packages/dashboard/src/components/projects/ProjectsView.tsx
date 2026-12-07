@@ -7,8 +7,15 @@ import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectDrillDown } from "./ProjectDrillDown";
+import { BotScopeToggle } from "@/components/ui/bot-scope-toggle";
+import { useBotScopeKey } from "@/hooks/useBotScopeKey";
 
+/** Remounts when the bot scope changes, so every chart refetches with or without bots. */
 export function ProjectsView() {
+  return <ProjectsViewContent key={useBotScopeKey()} />;
+}
+
+function ProjectsViewContent() {
   const { days } = useDateRange();
   const overview = useInsightsData<ProjectDetail[]>("projects/overview", undefined, days);
   const [, navigate] = useLocation();
@@ -30,7 +37,10 @@ export function ProjectsView() {
   return (
     <div className="space-y-6">
       <PageHeader title="Projects">
-        <DateRangePicker />
+        <div className="flex items-center gap-2">
+          <BotScopeToggle />
+          <DateRangePicker />
+        </div>
       </PageHeader>
 
       {overview.loading ? (

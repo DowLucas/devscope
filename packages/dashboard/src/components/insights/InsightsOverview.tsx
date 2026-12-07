@@ -23,8 +23,15 @@ import { MinuteActivityChart } from "./charts/MinuteActivityChart";
 import { TokenUsageCards } from "./TokenUsageCards";
 import { TokenUsageChart } from "./charts/TokenUsageChart";
 import { ContributionPillarsChart } from "./charts/ContributionPillarsChart";
+import { BotScopeToggle } from "@/components/ui/bot-scope-toggle";
+import { useBotScopeKey } from "@/hooks/useBotScopeKey";
 
+/** Remounts when the bot scope changes, so every chart refetches with or without bots. */
 export function InsightsOverview() {
+  return <InsightsOverviewContent key={useBotScopeKey()} />;
+}
+
+function InsightsOverviewContent() {
   const { days } = useDateRange();
 
   const summary = useInsightsData<SessionStatsSummary>("sessions/summary", undefined, days);
@@ -39,6 +46,7 @@ export function InsightsOverview() {
     <div className="space-y-6">
       <PageHeader title="Insights">
         <div className="flex items-center gap-2">
+          <BotScopeToggle />
           <ExportButton dataType="activity" days={days} />
           <DateRangePicker />
         </div>

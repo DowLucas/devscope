@@ -12,6 +12,7 @@ import type { SessionTurn, TokenSource } from "@devscope/shared";
 import { parseUTC, formatTokenCount, formatCost } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
 import { ProjectLabel } from "@/components/ProjectLabel";
+import { DeveloperName } from "@/components/ui/bot-badge";
 
 // Costs are API list prices for the tokens used, not what a subscription plan pays.
 const COST_SOURCE_HINT: Record<TokenSource, string> = {
@@ -123,7 +124,7 @@ export function SessionDetail({ sessionId }: SessionDetailProps) {
                 </h2>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <User className="h-3.5 w-3.5" />
-                  {session.developerName}
+                  <DeveloperName name={session.developerName} id={session.developerId} kind={session.developerKind} />
                 </div>
               </div>
               <div className="flex items-center gap-2">

@@ -1,7 +1,8 @@
 import type { SQL } from "bun";
 import { isAiAvailable } from "../ai/gemini";
 import { generateCoachingCard } from "../ai/workflows/coachingCardWorkflow";
-import { getOrgDeveloperIds } from "../services/developerLink";
+// People only: bots (migration 059) never count in team metrics, digests or coaching.
+import { getOrgHumanDeveloperIds } from "../services/botKeys";
 
 const CHECK_INTERVAL_MS = 60_000;
 // Day-of-week (0=Sun..6=Sat) and hour to run at. Configurable via env.
@@ -19,7 +20,7 @@ function weekStartOf(d: Date): string {
 }
 
 async function runForOrg(sql: SQL, orgId: string, weekStart: string): Promise<void> {
-  const devIds = await getOrgDeveloperIds(sql, orgId);
+  const devIds = await getOrgHumanDeveloperIds(sql, orgId);
   if (devIds.length === 0) return;
 
   let generated = 0;

@@ -1468,6 +1468,7 @@ describe("GET /events/recent", () => {
         developerId: "dev-aaa",
         developerName: "Alice",
         developerEmail: "alice@example.com",
+        developerKind: "human",
         projectPath: "/home/user/project",
         projectName: "my-project",
         eventType: "session.start",

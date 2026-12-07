@@ -12,7 +12,7 @@ import {
   updateDataRequestStatus,
 } from "../db";
 import { logEthicsEvent } from "../utils/ethicsAudit";
-import { getViewerDevIds } from "../services/visibility";
+import { getSelfDevIds } from "../services/visibility";
 
 const preferencesSchema = z.object({
   share_details: z.boolean(),
@@ -42,7 +42,7 @@ export function privacyRoutes(sql: SQL) {
 
   // GET /api/privacy/consent/preferences — own share_details status
   app.get("/consent/preferences", async (c) => {
-    const developerIds = await getViewerDevIds(sql, c);
+    const developerIds = await getSelfDevIds(sql, c);
     if (developerIds.length === 0) {
       return c.json({ linked: false, share_details: false });
     }
@@ -62,7 +62,7 @@ export function privacyRoutes(sql: SQL) {
   app.put("/consent/preferences", zValidator("json", preferencesSchema), async (c) => {
     const orgId = c.get("orgId" as never) as string;
     // Every identity the user has linked (several emails or machines) changes together.
-    const developerIds = await getViewerDevIds(sql, c);
+    const developerIds = await getSelfDevIds(sql, c);
     if (developerIds.length === 0) {
       return c.json({ error: "No developer identity linked. Use the plugin first." }, 400);
     }

@@ -1,6 +1,7 @@
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { motion } from "motion/react";
 import type { DeveloperNodeData } from "./flowTypes";
+import { DeveloperName } from "@/components/ui/bot-badge";
 
 function getInitials(name: string): string {
   return name
@@ -39,7 +40,7 @@ export function DeveloperNode({ data }: NodeProps & { data: DeveloperNodeData })
         </div>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium text-gray-100">
-            {developer.name}
+            <DeveloperName name={developer.name} id={developer.id} kind={developer.kind} />
           </div>
         </div>
       </div>

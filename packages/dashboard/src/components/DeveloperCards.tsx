@@ -2,6 +2,8 @@ import { motion } from "motion/react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { useActivityStore } from "@/stores/activityStore";
+import { DeveloperName } from "@/components/ui/bot-badge";
+import { isBotDeveloper } from "@/lib/developerKind";
 
 function getInitials(name: string): string {
   return name
@@ -61,9 +63,11 @@ export function DeveloperCards() {
                   )}
                 </div>
                 <div>
-                  <div className="font-medium text-foreground">{dev.name}</div>
+                  <div className="font-medium text-foreground">
+                    <DeveloperName name={dev.name} id={dev.id} kind={dev.kind} />
+                  </div>
                   <div className="text-xs text-muted-foreground">
-                    {dev.email}
+                    {isBotDeveloper(dev) ? "Automated sessions (bot API key)" : dev.email}
                   </div>
                 </div>
               </div>

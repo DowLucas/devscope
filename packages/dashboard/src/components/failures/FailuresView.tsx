@@ -7,8 +7,15 @@ import { FailureClustersTable } from "./FailureClustersTable";
 import { AlertRulesConfig } from "./AlertRulesConfig";
 import { ToolingHealthCard } from "./ToolingHealthCard";
 import { FrictionFeed } from "@/components/friction/FrictionFeed";
+import { BotScopeToggle } from "@/components/ui/bot-scope-toggle";
+import { useBotScopeKey } from "@/hooks/useBotScopeKey";
 
+/** Remounts when the bot scope changes, so every chart refetches with or without bots. */
 export function FailuresView() {
+  return <FailuresViewContent key={useBotScopeKey()} />;
+}
+
+function FailuresViewContent() {
   const { days } = useDateRange();
   const failures = useInsightsData<ToolFailureRatePoint[]>("failures", undefined, days);
   const clusters = useInsightsData<FailureCluster[]>("failure-clusters", undefined, days);
@@ -17,7 +24,10 @@ export function FailuresView() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Tool Failures</h2>
-        <DateRangePicker />
+        <div className="flex items-center gap-2">
+          <BotScopeToggle />
+          <DateRangePicker />
+        </div>
       </div>
 
       <ToolingHealthCard />

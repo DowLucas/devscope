@@ -1,6 +1,7 @@
 import type { SQL } from "bun";
 import { sql as Sql } from "bun";
-import { getOrgDeveloperIds } from "../services/developerLink";
+// People only: bots (migration 059) never count in team metrics, digests or coaching.
+import { getOrgHumanDeveloperIds } from "../services/botKeys";
 import { upsertWorkflowProfile } from "../db";
 import { inList } from "../db/utils";
 import type { WorkflowIntentProfile } from "@devscope/shared";
@@ -38,7 +39,7 @@ export function startWorkflowProfileComputation(sql: SQL) {
 
       for (const org of orgs as any[]) {
         const orgId = org.organization_id;
-        const devIds = await getOrgDeveloperIds(sql, orgId);
+        const devIds = await getOrgHumanDeveloperIds(sql, orgId);
 
         for (const devId of devIds) {
           // Check if we already computed recently

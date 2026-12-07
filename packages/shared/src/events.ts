@@ -45,6 +45,8 @@ export interface DevscopeEvent {
   developerId: string;
   developerName: string;
   developerEmail?: string;
+  /** Set by the server on feed events; never read from the plugin. */
+  developerKind?: "human" | "bot";
   projectPath: string;
   projectName: string;
   eventType: EventType;

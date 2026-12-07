@@ -1,6 +1,7 @@
 import type { SQL } from "bun";
 import { generateDigest } from "../db";
-import { getOrgDeveloperIds } from "../services/developerLink";
+// People only: bots (migration 059) never count in team metrics, digests or coaching.
+import { getOrgHumanDeveloperIds } from "../services/botKeys";
 
 const CHECK_INTERVAL_MS = 60_000;
 
@@ -25,7 +26,7 @@ export function startDigestGeneration(sql: SQL) {
 
     for (const org of orgs as any[]) {
       const orgId = org.id;
-      const devIds = await getOrgDeveloperIds(sql, orgId);
+      const devIds = await getOrgHumanDeveloperIds(sql, orgId);
       if (devIds.length === 0) continue;
 
       // Daily digest — generate once per day (skip if already exists)

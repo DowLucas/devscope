@@ -3,6 +3,7 @@ import type { FeedEvent } from "@devscope/shared";
 import { timeAgo } from "@/lib/utils";
 import { EVENT_COLORS, EVENT_LABELS, getEventSummary } from "@/lib/eventDisplay";
 import { ProjectLabel } from "@/components/ProjectLabel";
+import { DeveloperName } from "@/components/ui/bot-badge";
 
 function getInitials(name: string): string {
   return name
@@ -38,7 +39,7 @@ export function EventCard({ event }: { event: FeedEvent }) {
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 text-sm">
-            <span className="font-medium">{event.developerName}</span>
+            <span className="font-medium"><DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} /></span>
             <span className="text-gray-500">in</span>
             <ProjectLabel name={event.projectName} className="text-gray-300 font-mono text-xs" />
           </div>

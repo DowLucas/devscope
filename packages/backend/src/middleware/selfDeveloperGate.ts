@@ -1,6 +1,7 @@
 import type { SQL } from "bun";
 import type { Context } from "hono";
 import { getAllDeveloperIdsForUser } from "../services/developerLink";
+import { getRequestBot } from "../services/botKeys";
 
 /**
  * Resolves a `developerId` query parameter for per-developer endpoints under
@@ -35,9 +36,13 @@ export async function gateSelfDeveloperId(
   const user = c.get("user" as never) as { id?: string } | undefined;
   const orgDevIds = c.get("orgDeveloperIds" as never) as string[] | undefined;
 
-  const viewerDevIds = user?.id
-    ? await getAllDeveloperIdsForUser(sql, user.id)
-    : [];
+  // A bot key is only ever itself (migration 059), never its owner.
+  const bot = getRequestBot(c);
+  const viewerDevIds = bot
+    ? [bot.developerId]
+    : user?.id
+      ? await getAllDeveloperIdsForUser(sql, user.id)
+      : [];
 
   const ownedByViewer = viewerDevIds.includes(requested);
   // If org scoping is in effect, the requested developer must also belong to

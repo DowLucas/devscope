@@ -7,6 +7,7 @@ function mapDeveloper(row: any) {
     id: row.id,
     name: row.name,
     email: row.email,
+    kind: row.kind ?? "human",
     firstSeen: row.first_seen,
     lastSeen: row.last_seen,
     activeSessions: row.active_sessions,

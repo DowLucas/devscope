@@ -283,8 +283,9 @@ export function aiRoutes(sql: SQL) {
 
     const sessionRow = sessionRows[0];
 
-    // Org-scope validation
-    if (devIds && !devIds.includes(sessionRow.developer_id)) {
+    // Org-scope validation (bot sessions included: feedback is per session, not a metric)
+    const allOrgDevIds = (c.get("orgAllDeveloperIds" as never) as string[] | undefined) ?? devIds;
+    if (allOrgDevIds && !allOrgDevIds.includes(sessionRow.developer_id)) {
       return c.json({ error: "Session not found" }, 404);
     }
 

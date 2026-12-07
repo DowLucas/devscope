@@ -3,7 +3,8 @@ import {
   snapshotToolingHealth,
   detectToolingAnomalies,
 } from "../db";
-import { getOrgDeveloperIds } from "../services/developerLink";
+// People only: bots (migration 059) never count in team metrics, digests or coaching.
+import { getOrgHumanDeveloperIds } from "../services/botKeys";
 import { broadcastToOrg } from "../ws/handler";
 
 const CHECK_INTERVAL_MS = 60_000; // Check every minute
@@ -29,7 +30,7 @@ export function startToolingHealthCheck(sql: SQL) {
 
       for (const org of orgs as any[]) {
         const orgId = org.organization_id;
-        const devIds = await getOrgDeveloperIds(sql, orgId);
+        const devIds = await getOrgHumanDeveloperIds(sql, orgId);
         if (devIds.length === 0) continue;
 
         // Take snapshot

@@ -57,6 +57,8 @@ import { getPublicStats } from "./db/queries";
 import { seedDefaultFrictionRules } from "./db";
 import { flushEthicsAudit } from "./utils/ethicsAudit";
 import type { Context, Next } from "hono";
+import { getBotKey, botOwnerIsMember, getRequestBot } from "./services/botKeys";
+import { botKeysRoutes, botsRoutes } from "./routes/botKeys";
 
 const sql = await initializeDatabase();
 
@@ -192,6 +194,18 @@ async function requireApiKeyOrSession(c: Context, next: Next) {
           if (authUser) {
             c.set("user" as never, authUser as never);
           }
+          // Bot keys (migration 059) are bound to the org they were made in and
+          // ingest as their own bot developer. Decided by the key id alone,
+          // never by anything in the request body.
+          const bot = typeof key.id === "string" ? await getBotKey(sql, key.id) : null;
+          if (bot) {
+            if (!(await botOwnerIsMember(sql, bot))) {
+              return c.json({ error: "This bot key's owner is no longer a member of its organization" }, 401);
+            }
+            c.set("apiKeyBot" as never, bot as never);
+            c.set("session" as never, { activeOrganizationId: bot.orgId } as never);
+            return next();
+          }
           const [membership] = await sql`SELECT "organizationId" FROM member WHERE "userId" = ${userId} ORDER BY "createdAt" DESC LIMIT 1` as any[];
           if (membership) {
             c.set("session" as never, { activeOrganizationId: membership.organizationId } as never);
@@ -272,20 +286,23 @@ app.use("/api/*", async (c, next) => {
   // requireApiKeyOrSession sets the same `user` for both, so a burst of plugin
   // hook calls used to exhaust the quota and 429 the dashboard's own fetches.
   const viaApiKey = Boolean(c.get("apiKeyUserId" as never));
+  // A bot key gets its own bucket, so an agent's burst never throttles its
+  // owner's own plugin or dashboard.
+  const bot = getRequestBot(c);
   return rateLimitMiddleware({
     maxRequests: 300,
     windowMs: 60_000,
-    prefix: viaApiKey ? "auth-key" : "auth",
-    keyFn: () => user?.id ?? getClientIp(c),
+    prefix: bot ? "auth-bot" : viaApiKey ? "auth-key" : "auth",
+    keyFn: () => (bot ? bot.keyId : user?.id ?? getClientIp(c)),
   })(c, next);
 });
 
 // Org scope middleware — resolves active org's developer IDs onto context
-app.use("/api/events/recent", orgScopeMiddleware(sql));
-app.use("/api/sessions/*", orgScopeMiddleware(sql));
-app.use("/api/sessions", orgScopeMiddleware(sql));
-app.use("/api/developers/*", orgScopeMiddleware(sql));
-app.use("/api/developers", orgScopeMiddleware(sql));
+app.use("/api/events/recent", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/sessions/*", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/sessions", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/developers/*", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/developers", orgScopeMiddleware(sql, { bots: "include" }));
 app.use("/api/insights/*", orgScopeMiddleware(sql));
 app.use("/api/insights", orgScopeMiddleware(sql));
 app.use("/api/patterns/*", orgScopeMiddleware(sql));
@@ -343,6 +360,12 @@ app.use("/api/live/next-prompts", rateLimitMiddleware({
   keyFn: (c) => (c.get("user" as never) as any)?.id ?? getClientIp(c),
 }));
 app.use("/api/live/*", orgScopeMiddleware(sql));
+app.use("/api/topology/*", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/topology", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/bot-keys/*", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/bot-keys", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/bots/*", orgScopeMiddleware(sql, { bots: "include" }));
+app.use("/api/bots", orgScopeMiddleware(sql, { bots: "include" }));
 app.use("/api/commands/*", orgScopeMiddleware(sql));
 app.use("/api/commands", orgScopeMiddleware(sql));
 
@@ -372,6 +395,8 @@ app.route("/api/prompts", promptSimilarityRoutes(sql));
 app.route("/api/similar", similarRoutes(sql));
 app.route("/api/live", liveRoutes(sql));
 app.route("/api/commands", commandsRoutes(sql));
+app.route("/api/bot-keys", botKeysRoutes(sql));
+app.route("/api/bots", botsRoutes(sql));
 
 app.get("/api/health", (c) =>
   c.json({ status: "ok", clients: getClientCount() })

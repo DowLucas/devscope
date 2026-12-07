@@ -21,6 +21,7 @@ import { commandBackgroundCompletePayloadSchema, usageSnapshotSchema } from "../
 import { recordCommandRun, settleBackgroundCommands } from "../db/commandQueries";
 import { broadcastToOrg } from "../ws/handler";
 import { autoLinkDeveloperToOrg, autoLinkUserToDeveloper, computeDeveloperId } from "../services/developerLink";
+import { getRequestBot, upsertBotDeveloper } from "../services/botKeys";
 import { broadcastSessionUpdate, getViewerDevIds, redactEvent, visibilityForRow } from "../services/visibility";
 import { logEthicsEvent } from "../utils/ethicsAudit";
 import { evaluateFriction, cleanupFrictionSession } from "../services/frictionDetector";
@@ -373,26 +374,39 @@ export function eventsRoutes(sql: SQL) {
     if (!apiKeyUserId || !authUser?.email) {
       return c.json({ error: "Event ingestion requires authenticated API key" }, 401);
     }
-    event.developerId = computeDeveloperId(authUser.email);
-    event.developerEmail = authUser.email;
-    event.developerName =
-      authUser.name && authUser.name.length > 0 ? authUser.name : "Developer";
+    // Bot keys (migration 059): the key alone decides. The event lands on the
+    // bot's own developer row, linked to the key's org and never to the owner,
+    // whatever identity or "bot" flag the body claims.
+    const bot = getRequestBot(c);
+    if (bot) {
+      event.developerId = bot.developerId;
+      event.developerEmail = "";
+      event.developerName = bot.name;
+      event.developerKind = "bot";
+      // Awaited for the same reason as the org link below (DEV-68).
+      await upsertBotDeveloper(sql, bot);
+    } else {
+      event.developerId = computeDeveloperId(authUser.email);
+      event.developerEmail = authUser.email;
+      event.developerName =
+        authUser.name && authUser.name.length > 0 ? authUser.name : "Developer";
 
-    await upsertDeveloper(sql, event.developerId, event.developerName, event.developerEmail ?? "");
+      await upsertDeveloper(sql, event.developerId, event.developerName, event.developerEmail ?? "");
 
-    // Auto-link the canonical developer to the API key owner's org.
-    // DEV-68: await the org link before any code that queries
-    // organization_developer (privacy_mode_activated logging below and the
-    // broadcast fan-out in runPostInsertHandlers). Otherwise the very first
-    // event from a brand-new developerId is persisted but not broadcast
-    // because the link insert hasn't landed when the lookup runs.
-    // Errors are still caught so a failed link does not abort ingestion.
-    await autoLinkDeveloperToOrg(sql, apiKeyUserId, event.developerId)
-      .catch((err) => console.error("[events] autoLinkDeveloperToOrg failed:", err));
-    // autoLinkUserToDeveloper is not on the broadcast critical path; keep
-    // it fire-and-forget so we don't add an extra round-trip per event.
-    autoLinkUserToDeveloper(sql, apiKeyUserId, event.developerId)
-      .catch((err) => console.error("[events] autoLinkUserToDeveloper failed:", err));
+      // Auto-link the canonical developer to the API key owner's org.
+      // DEV-68: await the org link before any code that queries
+      // organization_developer (privacy_mode_activated logging below and the
+      // broadcast fan-out in runPostInsertHandlers). Otherwise the very first
+      // event from a brand-new developerId is persisted but not broadcast
+      // because the link insert hasn't landed when the lookup runs.
+      // Errors are still caught so a failed link does not abort ingestion.
+      await autoLinkDeveloperToOrg(sql, apiKeyUserId, event.developerId)
+        .catch((err) => console.error("[events] autoLinkDeveloperToOrg failed:", err));
+      // autoLinkUserToDeveloper is not on the broadcast critical path; keep
+      // it fire-and-forget so we don't add an extra round-trip per event.
+      autoLinkUserToDeveloper(sql, apiKeyUserId, event.developerId)
+        .catch((err) => console.error("[events] autoLinkUserToDeveloper failed:", err));
+    }
 
     // Check if this event is reactivating an ended session (e.g. after backend restart)
     const [existingSession] = await sql`SELECT status, developer_id FROM sessions WHERE id = ${event.sessionId}`;
@@ -548,6 +562,7 @@ export function eventsRoutes(sql: SQL) {
       developerId: row.developer_id ?? "",
       developerName: row.developer_name,
       developerEmail: row.developer_email,
+      developerKind: row.developer_kind ?? "human",
       projectPath: row.project_path ?? "",
       projectName: row.project_name,
       eventType: row.event_type,
@@ -677,9 +692,13 @@ export function eventsRoutes(sql: SQL) {
 
     // Single developer-id namespace (DEV-24): synthesize SHA256(email) from
     // the API-key owner's account email. Same derivation as the plugin.
-    const developerEmail = authUser.email;
-    const developerId = computeDeveloperId(developerEmail);
-    const developerName = authUser.name && authUser.name.length > 0 ? authUser.name : "Developer";
+    // A bot key ingests as its bot instead (migration 059).
+    const bot = getRequestBot(c);
+    const developerEmail = bot ? "" : authUser.email;
+    const developerId = bot ? bot.developerId : computeDeveloperId(developerEmail);
+    const developerName = bot
+      ? bot.name
+      : authUser.name && authUser.name.length > 0 ? authUser.name : "Developer";
 
     // Build the normalized event
     const event: DevscopeEvent = {
@@ -689,22 +708,27 @@ export function eventsRoutes(sql: SQL) {
       developerId,
       developerName,
       developerEmail,
+      ...(bot ? { developerKind: "bot" as const } : {}),
       projectPath: cwd,
       projectName,
       eventType: eventType as any,
       payload: normalizeHookPayload(eventType, body),
     };
 
-    // Upsert developer
-    await upsertDeveloper(sql, event.developerId, event.developerName, event.developerEmail ?? "");
-    // DEV-68: await the org link before runPostInsertHandlers so the very first
-    // event from a brand-new developerId actually broadcasts (the WS fan-out
-    // queries organization_developer, which would otherwise be empty on race).
-    // Errors are still caught so a failed link does not abort ingestion.
-    await autoLinkDeveloperToOrg(sql, apiKeyUserId, event.developerId)
-      .catch((err) => console.error("[events/hook] autoLinkDeveloperToOrg failed:", err));
-    autoLinkUserToDeveloper(sql, apiKeyUserId, event.developerId)
-      .catch((err) => console.error("[events/hook] autoLinkUserToDeveloper failed:", err));
+    if (bot) {
+      await upsertBotDeveloper(sql, bot);
+    } else {
+      // Upsert developer
+      await upsertDeveloper(sql, event.developerId, event.developerName, event.developerEmail ?? "");
+      // DEV-68: await the org link before runPostInsertHandlers so the very first
+      // event from a brand-new developerId actually broadcasts (the WS fan-out
+      // queries organization_developer, which would otherwise be empty on race).
+      // Errors are still caught so a failed link does not abort ingestion.
+      await autoLinkDeveloperToOrg(sql, apiKeyUserId, event.developerId)
+        .catch((err) => console.error("[events/hook] autoLinkDeveloperToOrg failed:", err));
+      autoLinkUserToDeveloper(sql, apiKeyUserId, event.developerId)
+        .catch((err) => console.error("[events/hook] autoLinkUserToDeveloper failed:", err));
+    }
 
     // Ensure session exists and is active (mirrors main POST / handler behavior)
     const [existingSession] = await sql`SELECT status, developer_id FROM sessions WHERE id = ${event.sessionId}`;
