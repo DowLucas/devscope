@@ -78,7 +78,7 @@ export async function getOrgSharingDeveloperIds(sql: SQL, orgId: string): Promis
   const rows = await sql`
     SELECT d.id FROM organization_developer od
     JOIN developers d ON d.id = od.developer_id
-    WHERE od.organization_id = ${orgId} AND d.share_details = TRUE` as { id: string }[];
+    WHERE od.organization_id = ${orgId} AND d.share_details = TRUE AND d.kind = 'human'` as { id: string }[];
   return rows.map((r) => r.id);
 }
 

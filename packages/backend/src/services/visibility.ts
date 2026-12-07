@@ -3,6 +3,7 @@ import type { WsMessage } from "@devscope/shared";
 import { getSessionAudience, getSessionVisibilityRows, getSharingDeveloperIds } from "../db";
 import { broadcastToOrgByViewer } from "../ws/handler";
 import { getAllDeveloperIdsForUser } from "./developerLink";
+import { getOwnedBotDeveloperIds, getRequestBot } from "./botKeys";
 
 /**
  * What a viewer may see of one session and its events.
@@ -44,13 +45,14 @@ export function visibilityForRow(row: any, viewerDevIds: string[]): Visibility {
 // Allowlists: anything not listed is dropped for activity-only viewers, so a
 // column added later stays hidden until someone decides it is safe to show.
 const ACTIVITY_SESSION_KEYS = [
-  "id", "developer_id", "developer_name", "developer_email",
+  "id", "developer_id", "developer_name", "developer_email", "developer_kind",
   "started_at", "ended_at", "last_event_at", "status", "event_count", "context_clear_count",
 ] as const;
 
 const ACTIVITY_EVENT_KEYS = [
   "id", "session_id", "event_type", "created_at",
-  "timestamp", "sessionId", "developerId", "developerName", "developerEmail", "eventType",
+  "timestamp", "sessionId", "developerId", "developerName", "developerEmail", "developerKind", "eventType",
+  "developer_kind",
 ] as const;
 
 function pick(obj: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
@@ -103,10 +105,32 @@ export function redactEvent(event: Record<string, unknown>, v: Visibility): Reco
   return out;
 }
 
-/** Developer ids linked to the authenticated user on this request. */
-export async function getViewerDevIds(sql: SQL, c: { get: (k: never) => unknown }): Promise<string[]> {
+/**
+ * Who the caller *is*: the developer ids linked to the authenticated user, or
+ * for a bot key (migration 059) the bot alone. "My" views, hook endpoints and
+ * personal settings use this, so a person's own numbers never include their
+ * bots and a bot never acts as its owner.
+ */
+export async function getSelfDevIds(sql: SQL, c: { get: (k: never) => unknown }): Promise<string[]> {
+  const bot = getRequestBot(c);
+  if (bot) return [bot.developerId];
   const user = c.get("user" as never) as { id?: string } | undefined;
   return user?.id ? await getAllDeveloperIdsForUser(sql, user.id) : [];
+}
+
+/**
+ * Whose sessions the caller sees in full (visibility "self"): their own ids
+ * plus the bots they own, so an owner can read what their automation did.
+ * Visibility only: never use this to scope metrics (see getSelfDevIds).
+ */
+export async function getViewerDevIds(sql: SQL, c: { get: (k: never) => unknown }): Promise<string[]> {
+  const self = await getSelfDevIds(sql, c);
+  if (getRequestBot(c)) return self;
+  const user = c.get("user" as never) as { id?: string } | undefined;
+  if (!user?.id) return self;
+  const orgId = c.get("orgId" as never) as string | undefined;
+  const bots = await getOwnedBotDeveloperIds(sql, user.id, orgId);
+  return bots.length === 0 ? self : [...new Set([...self, ...bots])];
 }
 
 /** The active org's developer ids, as `orgScopeMiddleware` set them. */
@@ -114,13 +138,22 @@ export function getOrgDevIds(c: { get: (k: never) => unknown }): string[] {
   return (c.get("orgDeveloperIds" as never) as string[] | undefined) ?? [];
 }
 
+/** Every developer id in the active org, bots included, for single-session lookups. */
+export function getAllOrgDevIds(c: { get: (k: never) => unknown }): string[] {
+  return (
+    (c.get("orgAllDeveloperIds" as never) as string[] | undefined) ??
+    (c.get("orgDeveloperIds" as never) as string[] | undefined) ??
+    []
+  );
+}
+
 /**
  * The caller's own developer ids within the active org. Plugin hook endpoints
  * look only at these, never at teammates'.
  */
 export async function getOwnOrgDevIds(sql: SQL, c: { get: (k: never) => unknown }): Promise<string[]> {
-  const own = await getViewerDevIds(sql, c);
-  const org = new Set(getOrgDevIds(c));
+  const own = await getSelfDevIds(sql, c);
+  const org = new Set(getAllOrgDevIds(c));
   return own.filter((d) => org.has(d));
 }
 

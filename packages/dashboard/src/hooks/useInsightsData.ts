@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useBotScopeStore } from "@/stores/botScopeStore";
 
 export function useInsightsData<T>(
   endpoint: string,
@@ -7,7 +8,9 @@ export function useInsightsData<T>(
   days?: number
 ) {
   const [data, setData] = useState<T | null>(null);
-  const fetchKey = `${endpoint}:${developerId ?? ""}:${days ?? ""}`;
+  // apiFetch adds include_bots=1 from the store; the key makes the toggle refetch.
+  const includeBots = useBotScopeStore((s) => s.includeBots);
+  const fetchKey = `${endpoint}:${developerId ?? ""}:${days ?? ""}:${includeBots ? "bots" : "people"}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const loading = loadedKey !== fetchKey;
 

@@ -275,6 +275,13 @@ async function runDeletePlan(tx: SQL, orgId: string): Promise<Counts> {
 
   // ---- Finally drop the org row.  Cascades:
   //        member, invitation, organization_developer, organization_settings ----
+  // Bot keys (migration 059): revoke them while their bot_api_keys rows still
+  // exist. The org delete cascades those rows away, and a key without its row
+  // would verify again as its owner's personal key.
+  await del(
+    "apikey(bot keys)",
+    () => tx`DELETE FROM apikey WHERE id IN (SELECT key_id FROM bot_api_keys WHERE organization_id = ${o})`,
+  );
   await del("organization", () => tx`DELETE FROM organization WHERE id = ${o}`);
 
   return out;

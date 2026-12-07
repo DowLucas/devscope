@@ -1,11 +1,61 @@
 export type PrivacyMode = "private" | "open" | "standard" | null;
 
+/**
+ * human: a person (plugin with a personal API key). bot: automation (agents,
+ * CI, scheduled `claude -p` runs) sending with a bot API key. Decided by the
+ * server from the key, never by the plugin (migration 059).
+ */
+export type DeveloperKind = "human" | "bot";
+
 export interface Developer {
   id: string;
   name: string;
   email: string;
   firstSeen: string;
   lastSeen: string;
+  /** Missing from older servers: treat as "human". */
+  kind?: DeveloperKind;
+}
+
+/** A bot of the active org, as GET /api/bots returns it. */
+export interface BotSummary {
+  id: string;
+  name: string;
+  kind: "bot";
+  ownerName: string | null;
+  /** The caller owns this bot (made its key). */
+  mine: boolean;
+  shareDetails: boolean;
+  firstSeen: string;
+  lastSeen: string;
+  activeSessions: number;
+  sessions: number;
+  prompts: number;
+  toolCalls: number;
+  toolFailures: number;
+  /** Bot keys that still verify. 0 = every key revoked. */
+  liveKeys: number;
+  /** Owner only, or when the bot shares its sessions; null otherwise. */
+  tokens: number | null;
+  costUsd: number | null;
+}
+
+export interface BotsOverview {
+  days: number;
+  bots: BotSummary[];
+  totals: { bots: number; activeSessions: number; sessions: number; toolCalls: number; toolFailures: number };
+  daily: { day: string; sessions: number; toolCalls: number; toolFailures: number }[];
+}
+
+/** A bot API key of the caller, as GET /api/bot-keys returns it. */
+export interface BotKeyInfo {
+  keyId: string;
+  botName: string;
+  developerId: string;
+  start: string | null;
+  expiresAt: string | null;
+  enabled: boolean;
+  createdAt: string;
 }
 
 /**
@@ -18,6 +68,8 @@ export type SessionVisibility = "self" | "shared" | "activity";
 export interface Session {
   id: string;
   developerId: string;
+  /** "bot" for sessions sent with a bot API key. */
+  developerKind?: DeveloperKind;
   projectPath: string | null;
   projectName: string | null;
   startedAt: string;
@@ -73,6 +125,7 @@ export interface SessionDetail {
     developerId: string;
     developerName: string;
     developerEmail: string;
+    developerKind?: DeveloperKind;
     projectPath: string | null;
     projectName: string | null;
     currentTitle?: string | null;

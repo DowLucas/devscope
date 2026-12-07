@@ -5,11 +5,25 @@ import { useCommandsData } from "@/hooks/useCommandsData";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { PageHeader } from "@/components/ui/page-header";
 import { CommandTimings } from "./CommandTimings";
+import { BotScopeToggle } from "@/components/ui/bot-scope-toggle";
+import { useBotScopeKey } from "@/hooks/useBotScopeKey";
 
 /** /dashboard/commands: Bash command timing across projects, or one project. */
+/** Remounts when the bot scope changes, so every chart refetches with or without bots. */
 export function CommandsView() {
-  const { days } = useDateRange();
+  // Kept above the remount, so the selected project survives the toggle.
   const [project, setProject] = useState<string | null>(null);
+  return <CommandsViewContent key={useBotScopeKey()} project={project} setProject={setProject} />;
+}
+
+function CommandsViewContent({
+  project,
+  setProject,
+}: {
+  project: string | null;
+  setProject: (p: string | null) => void;
+}) {
+  const { days } = useDateRange();
   const projects = useCommandsData<CommandProjectRow[]>("projects", { days });
 
   return (
@@ -39,6 +53,7 @@ export function CommandsView() {
                 <option value={project}>{project}</option>
               )}
             </select>
+            <BotScopeToggle />
             <DateRangePicker />
           </>
         }

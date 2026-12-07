@@ -7,7 +7,12 @@ import { FailureClustersTable } from "./FailureClustersTable";
 import { AlertRulesConfig } from "./AlertRulesConfig";
 import { ToolingHealthCard } from "./ToolingHealthCard";
 import { FrictionFeed } from "@/components/friction/FrictionFeed";
+import { BotScopeToggle } from "@/components/ui/bot-scope-toggle";
 
+/**
+ * Failure charts refetch with the bot scope through useInsightsData; nothing
+ * remounts, so an alert-rule draft survives the toggle.
+ */
 export function FailuresView() {
   const { days } = useDateRange();
   const failures = useInsightsData<ToolFailureRatePoint[]>("failures", undefined, days);
@@ -17,7 +22,10 @@ export function FailuresView() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Tool Failures</h2>
-        <DateRangePicker />
+        <div className="flex items-center gap-2">
+          <BotScopeToggle />
+          <DateRangePicker />
+        </div>
       </div>
 
       <ToolingHealthCard />

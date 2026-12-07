@@ -21,8 +21,10 @@ import {
   Lightbulb,
   Search,
   Timer,
+  Bot,
 } from "lucide-react";
 import { useActivityStore } from "@/stores/activityStore";
+import { isBotDeveloper } from "@/lib/developerKind";
 import { authClient } from "@/lib/auth-client";
 import { useTeamStore } from "@/stores/teamStore";
 import { useState, useEffect } from "react";
@@ -97,8 +99,12 @@ function useNavBadges(): Record<string, NavBadge | null> {
     (a) => !a.acknowledged
   ).length;
   const unacknowledgedCount = alerts.filter((a) => !a.acknowledged).length;
+  // People and bots are counted apart: bots never count as developers.
   const activeDeveloperCount = developers.filter(
-    (d) => (d.activeSessions ?? 0) > 0
+    (d) => (d.activeSessions ?? 0) > 0 && !isBotDeveloper(d)
+  ).length;
+  const activeBotCount = developers.filter(
+    (d) => (d.activeSessions ?? 0) > 0 && isBotDeveloper(d)
   ).length;
 
   return {
@@ -125,6 +131,8 @@ function useNavBadges(): Record<string, NavBadge | null> {
       activeDeveloperCount > 0
         ? { count: activeDeveloperCount, variant: "muted" }
         : null,
+    "/dashboard/bots":
+      activeBotCount > 0 ? { count: activeBotCount, variant: "muted" } : null,
   };
 }
 
@@ -156,6 +164,7 @@ const BASE_NAV_GROUPS: NavGroup[] = [
         icon: AlertTriangle,
       },
       { path: "/dashboard/developers", label: "Developers", icon: Users },
+      { path: "/dashboard/bots", label: "Bots", icon: Bot },
     ],
   },
   {

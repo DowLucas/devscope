@@ -6,10 +6,13 @@ import { ExportButton } from "@/components/ui/export-button";
 import { parseUTC } from "@/lib/utils";
 import { apiFetch } from "@/lib/api";
 import { ProjectLabel } from "@/components/ProjectLabel";
+import { DeveloperName } from "@/components/ui/bot-badge";
 
 interface SessionRow {
   id: string;
+  developerId?: string;
   developerName: string;
+  developerKind?: "human" | "bot";
   projectName: string | null;
   startedAt: string;
   endedAt: string | null;
@@ -74,7 +77,7 @@ export function SessionTimeline() {
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="font-medium text-foreground">
-                      {session.developerName}
+                      <DeveloperName name={session.developerName} id={session.developerId} kind={session.developerKind} />
                     </span>
                     <span className="text-muted-foreground mx-2">in</span>
                     <ProjectLabel name={session.projectName} className="font-mono text-sm text-muted-foreground" />

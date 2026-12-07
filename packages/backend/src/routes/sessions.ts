@@ -31,6 +31,7 @@ function mapSession(row: any) {
     gitBranch: row.git_branch ?? null,
     developerName: row.developer_name,
     developerEmail: row.developer_email,
+    developerKind: row.developer_kind ?? "human",
     eventCount: row.event_count ?? 0,
     contextClearCount: row.context_clear_count ?? 0,
     currentTitle: row.current_title ?? null,
@@ -57,7 +58,7 @@ const backfillBody = z
  * Map a session row after redacting it for this viewer; carries `visibility`.
  * Lists also drop other people's tokens and cost.
  */
-function mapSessionFor(row: any, viewerDevIds: string[], opts: { list: boolean }) {
+export function mapSessionFor(row: any, viewerDevIds: string[], opts: { list: boolean }) {
   const visibility = visibilityForRow(row, viewerDevIds);
   const redact = opts.list ? redactSessionListRow : redactSessionRow;
   return { ...mapSession(redact(row, visibility)), visibility };

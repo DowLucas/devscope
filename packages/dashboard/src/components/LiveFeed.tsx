@@ -34,6 +34,7 @@ import { timeAgo } from "@/lib/utils";
 import { EVENT_LABELS, getEventSummary } from "@/lib/eventDisplay";
 import type { FeedEvent } from "@devscope/shared";
 import { ProjectLabel } from "@/components/ProjectLabel";
+import { DeveloperName } from "@/components/ui/bot-badge";
 
 // ---------------------------------------------------------------------------
 // Feed item types
@@ -291,7 +292,7 @@ function PromptItem({
           </AvatarFallback>
         </Avatar>
         <span className="text-sm font-medium text-foreground">
-          {event.developerName}
+          <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
         </span>
         <Badge variant="outline" className="text-[10px] px-1.5 py-0">
           <ProjectLabel name={event.projectName} />
@@ -368,7 +369,7 @@ function LifecycleItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {event.developerName}
+            <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
           </span>
           {isStart ? " started working on " : " ended session in "}
           <ProjectLabel name={event.projectName} className="font-mono text-xs text-muted-foreground" />
@@ -401,7 +402,7 @@ function ToolFailItem({
           {p.toolSubcommand ? <span className="font-normal"> · {String(p.toolSubcommand)}</span> : null}
         </span>
         <span className="text-xs text-muted-foreground">
-          {event.developerName}
+          <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
         </span>
         <span className="ml-auto text-xs text-muted-foreground">
           {timeAgo(event.timestamp)}
@@ -431,7 +432,7 @@ function ToolInterruptItem({
           {p.toolSubcommand ? <span className="font-normal"> · {String(p.toolSubcommand)}</span> : null}
         </span>
         <span className="text-xs text-muted-foreground">
-          {event.developerName}
+          <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
         </span>
         <span className="ml-auto text-xs text-muted-foreground">
           {timeAgo(event.timestamp)}
@@ -465,7 +466,7 @@ function AgentItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {event.developerName}
+            <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
           </span>
           {isStart ? " spawned " : " finished "}
           <Badge
@@ -508,7 +509,7 @@ function ContextBoundaryItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-amber-400 font-medium">{label}</span>
         <span className="text-xs text-muted-foreground">
-          {event.developerName}
+          <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
         </span>
         <Badge
           variant="outline"
@@ -572,7 +573,7 @@ function CompactItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {event.developerName}
+            <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
           </span>
           {" compacting context"}
         </span>
@@ -607,7 +608,7 @@ function TaskItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {event.developerName}
+            <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
           </span>
           {" completed task "}
           <span className="font-medium text-teal-400">
@@ -672,7 +673,7 @@ function WorktreeItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {event.developerName}
+            <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
           </span>
           {isCreate ? " created worktree " : " removed worktree "}
           <span className="font-mono text-xs text-indigo-400">
@@ -736,7 +737,7 @@ function CompactCompleteItem({
       <div className="flex items-center gap-2 pt-1">
         <span className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">
-            {event.developerName}
+            <DeveloperName name={event.developerName} id={event.developerId} kind={event.developerKind} />
           </span>
           {" compacted context"}
         </span>

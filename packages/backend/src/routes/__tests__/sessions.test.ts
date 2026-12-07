@@ -150,6 +150,7 @@ describe("GET /sessions", () => {
       gitBranch: null,
       developerName: "Alice",
       developerEmail: "alice@example.com",
+      developerKind: "human",
       eventCount: 5,
       contextClearCount: 1,
       currentTitle: "Fixing auth bug",
